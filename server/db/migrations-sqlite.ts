@@ -1997,4 +1997,14 @@ export const sqliteMigrations: Migration[] = [
       );
     `,
   },
+  {
+    // Fork patch: the owner's list of the site's own inboxes that a plugin's
+    // email may carry address-like values to (see server/mail/recipientAllowlist.ts).
+    id: '047_mail_recipient_allowlist',
+    sql: `
+      create table mail_recipient_allowlist (
+        address text primary key
+      );
+    `,
+  },
 ]

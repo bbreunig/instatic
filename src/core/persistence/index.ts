@@ -153,6 +153,7 @@ export {
   listCmsMailTemplates,
   resetCmsMailTemplate,
   saveCmsMailDefaults,
+  saveCmsMailRecipientAllowlist,
   saveCmsMailTemplate,
   setCmsMailTemplateSending,
   setCmsMailConnectorSecret,

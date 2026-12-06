@@ -81,6 +81,17 @@ export async function saveCmsMailDefaults(defaults: MailDefaults): Promise<MailO
   return body.overview
 }
 
+/** Replace the recipient allowlist: the site's own inboxes plugins may send address-like values to. */
+export async function saveCmsMailRecipientAllowlist(addresses: string[]): Promise<MailOverview> {
+  const body = await apiRequest(`${MAIL_PATH}/recipient-allowlist`, {
+    method: 'PUT',
+    body: { addresses },
+    schema: MailOverviewResponseSchema,
+    fallbackMessage: 'Could not save the recipient allowlist',
+  })
+  return body.overview
+}
+
 export async function listCmsMailTemplates(signal?: AbortSignal): Promise<MailTemplate[]> {
   const body = await apiRequest(`${MAIL_PATH}/templates`, {
     schema: MailTemplatesResponseSchema,

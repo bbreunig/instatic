@@ -152,6 +152,8 @@ export function auditTitle(
       return `The secret of email connector ${metadataString(event.metadata, 'label') ?? ''} was replaced`.replace('  ', ' ')
     case 'mail.defaults.update':
       return 'Email defaults were updated'
+    case 'mail.allowlist.update':
+      return 'The email recipient allowlist was updated'
     case 'mail.template.update':
       return `Email template ${event.targetId ?? ''} was edited`
     case 'mail.template.reset':

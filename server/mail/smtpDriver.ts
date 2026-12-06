@@ -28,6 +28,8 @@ export interface OutgoingMail {
   subject: string
   text: string
   html?: string
+  /** This email's own Reply-To, in place of the site's (see `MailReplyToRefusedError` for who may set one). */
+  replyTo?: string
 }
 
 /** A delivery failure safe to show an admin: no credentials, no message body. */

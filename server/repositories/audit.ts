@@ -59,6 +59,7 @@ const AuditActionSchema = Type.Union([
   Type.Literal('mail.connector.delete'),
   Type.Literal('mail.connector.secret'),
   Type.Literal('mail.defaults.update'),
+  Type.Literal('mail.allowlist.update'),
   Type.Literal('mail.template.update'),
   Type.Literal('mail.template.reset'),
   // Site members — see docs/features/members.md.

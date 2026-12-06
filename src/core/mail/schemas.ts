@@ -14,6 +14,25 @@ const SINGLE_LINE = '^[^\\r\\n]*$'
 /** Deliberately loose: one `@`, no spaces or line breaks. The provider is the real judge. */
 export const MAIL_ADDRESS_PATTERN = '^[^\\s@]+@[^\\s@]+$'
 
+/**
+ * Strict: one bare address and nothing else, as an entry of the recipient
+ * allowlist or a plugin's `replyTo` must be. A dot-atom local part and a
+ * dotted domain of letter, digit and hyphen labels: no display name, quotes,
+ * comment, list, space or line break, so it can stand alone in a header.
+ */
+const PLAIN_MAIL_ADDRESS_RE =
+  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/
+const PLAIN_MAIL_ADDRESS_MAX_LENGTH = 254
+
+export function isPlainMailAddress(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= PLAIN_MAIL_ADDRESS_MAX_LENGTH && PLAIN_MAIL_ADDRESS_RE.test(value)
+}
+
+/** An allowlist entry as it is stored and compared: trimmed and lower-case. */
+export function normalizeAllowlistedAddress(value: string): string {
+  return value.trim().toLowerCase()
+}
+
 export const MailAddressSchema = Type.String({
   minLength: 3,
   maxLength: 320,
@@ -192,6 +211,11 @@ export const MailOverviewSchema = Type.Object({
   publicOrigin: Type.Union([Type.String(), Type.Null()]),
   /** The operator allowed private-network SMTP relays (`MAIL_ALLOW_PRIVATE_HOSTS`). */
   privateHostsAllowed: Type.Boolean(),
+  /**
+   * The site's own inboxes, lower-case: a plugin's email to one of them may
+   * carry address-like values and a `replyTo` (see `docs/features/email.md`).
+   */
+  recipientAllowlist: Type.Array(Type.String()),
 })
 export type MailOverview = Static<typeof MailOverviewSchema>
 
@@ -234,6 +258,12 @@ export const MailTemplateSchema = Type.Object({
   wordingProblem: Type.Union([Type.String(), Type.Null()]),
 })
 export type MailTemplate = Static<typeof MailTemplateSchema>
+
+/** The owner's whole recipient allowlist, replacing the saved one. Each entry is tidied and checked by the handler. */
+export const MailRecipientAllowlistInputSchema = Type.Object(
+  { addresses: Type.Array(Type.String({ maxLength: 320 }), { maxItems: 100 }) },
+  { additionalProperties: false },
+)
 
 export const MailTemplateSendingSchema = Type.Object(
   { sendingEnabled: Type.Boolean() },

@@ -9,6 +9,11 @@
  * address. Both permissions are enforced centrally in apiDispatch.ts via
  * TARGET_PERMISSIONS. Every email goes through the site's mail queue, under
  * the plugin's id, so the limits and the activity log are per plugin.
+ *
+ * An address on the owner's recipient allowlist (the site's own inboxes,
+ * `mail/recipientAllowlist.ts`) may be sent address-like values and given a
+ * `replyTo`. A member named by id never is: whether a member's address is
+ * on the list is not something a plugin can find out by trying.
  */
 import type { DbClient } from '../../../db/client'
 import { cleanMailValue, mailValueProblem } from '@core/mail'
@@ -20,6 +25,7 @@ import type { QueuedMailOutcome } from '../../../mail/outcomes'
 import { MailLimitError } from '../../../mail/limits'
 import { MailNotConfiguredError, MailTemplateInvalidError, MailVariableMissingError } from '../../../mail/send'
 import { MailDeliveryError } from '../../../mail/smtpDriver'
+import { isRecipientAllowlisted, MailReplyToRefusedError } from '../../../mail/recipientAllowlist'
 import { findMemberById } from '../../../members/repository'
 import { ensurePluginInstallId, getPluginInstallId } from '../../../repositories/plugins'
 import type { ApiCallFor } from '../../protocol/apiCallSchema'
@@ -35,6 +41,7 @@ interface PluginMail {
   reference?: string
   /** Set when the plugin named a member and the host looked the address up. */
   memberId?: string
+  replyTo?: string
 }
 
 /**
@@ -42,7 +49,13 @@ interface PluginMail {
  * before a member is looked up, so a refused request says the same thing
  * whether or not the member exists.
  */
-function checkedVariables(entry: HostPluginRecord, template: string, variables: Record<string, string>): Record<string, string> {
+function checkedVariables(
+  entry: HostPluginRecord,
+  template: string,
+  variables: Record<string, string>,
+  /** The recipient is an address on the owner's recipient allowlist. */
+  addressesAllowed = false,
+): Record<string, string> {
   const declaration = entry.manifest.mail?.templates.find((candidate) => candidate.key === template)
   if (!declaration) throw new Error(`"${template}" is not an email template this plugin declares`)
   const declared = new Set(declaration.variables.map((variable) => variable.name))
@@ -56,7 +69,7 @@ function checkedVariables(entry: HostPluginRecord, template: string, variables: 
   for (const variable of declaration.variables) {
     const value = variables[variable.name]
     if (value === undefined) continue
-    const problem = mailValueProblem(variable.kind, value)
+    const problem = mailValueProblem(variable.kind, value, { addressesAllowed })
     if (problem) throw new Error(`variable_not_allowed: the value of "${variable.name}" ${problem}`)
     // What was checked is what is sent.
     checked[variable.name] = cleanMailValue(value)
@@ -76,6 +89,7 @@ async function queuePluginMail(db: DbClient, entry: HostPluginRecord, mail: Plug
       installId: (await ensurePluginInstallId(db, entry.manifest.id)) ?? undefined,
       reference: mail.reference,
       memberId: mail.memberId,
+      replyTo: mail.replyTo,
     })
   } catch (err) {
     // These three are written for the caller and name no address. Anything
@@ -87,7 +101,9 @@ async function queuePluginMail(db: DbClient, entry: HostPluginRecord, mail: Plug
     // The email would have gone out with a variable still in it. Nothing was queued.
     // The wording, as it stands now, uses a variable the plugin did not give. Nothing was queued.
     if (err instanceof MailVariableMissingError) throw new Error(`variable_missing: ${err.message}`, { cause: err })
-    if (err instanceof MailTemplateInvalidError) throw new Error(`template_invalid: ${err.message}`, { cause: err })
+    if (err instanceof MailTemplateInvalidError || err instanceof MailReplyToRefusedError) {
+      throw new Error(`template_invalid: ${err.message}`, { cause: err })
+    }
     console.error(`[plugin:${entry.manifest.id}] mail.send failed:`, err)
     throw new Error('The email could not be queued', { cause: err })
   }
@@ -98,8 +114,10 @@ export async function handleMailSend(
   entry: HostPluginRecord,
   db: DbClient,
 ): Promise<void> {
-  const [{ template, member: memberId, variables, reference }] = msg.args
+  const [{ template, member: memberId, variables, reference, replyTo }] = msg.args
   const checked = checkedVariables(entry, template, variables)
+  // A member is never an allowlisted recipient. Refused before the lookup, like everything else about the request.
+  if (replyTo !== undefined) throw new Error(`template_invalid: ${new MailReplyToRefusedError().message}`)
   // `findMemberById` leaves deleted members out; a suspended one is not
   // written to either. One answer for an id that was never a member, a
   // deleted member and a suspended one: `mail.send` does not tell them apart.
@@ -116,9 +134,11 @@ export async function handleMailSendExternal(
   entry: HostPluginRecord,
   db: DbClient,
 ): Promise<void> {
-  const [{ template, address, variables, reference }] = msg.args
-  const checked = checkedVariables(entry, template, variables)
-  const status = await queuePluginMail(db, entry, { template, to: address.trim(), variables: checked, reference })
+  const [{ template, address, variables, reference, replyTo }] = msg.args
+  const to = address.trim()
+  const checked = checkedVariables(entry, template, variables, await isRecipientAllowlisted(db, to))
+  // `replyTo` is judged once, with the email (`buildTemplateMail`), when it is accepted and again when it is sent.
+  const status = await queuePluginMail(db, entry, { template, to, variables: checked, reference, replyTo })
   replyApiOk(msg.pluginId, msg.correlationId, status)
 }
 

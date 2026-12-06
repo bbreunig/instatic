@@ -9,6 +9,11 @@ const TemplateKeySchema = Type.String({ minLength: 1, maxLength: 60 })
 /** Values are single strings; the template decides where each goes. */
 const VariablesSchema = Type.Record(Type.String({ maxLength: 60 }), Type.String({ maxLength: 4000 }))
 const ReferenceSchema = Type.Optional(Type.String({ minLength: 1, maxLength: 200 }))
+/**
+ * Any string: the host decides whether it may be used (one plain address, to
+ * an allowlisted recipient) and refuses it as `template_invalid` otherwise.
+ */
+const ReplyToSchema = Type.Optional(Type.String({ maxLength: 320 }))
 
 export const MailSendArgsSchema = Type.Tuple([
   Type.Object(
@@ -17,6 +22,7 @@ export const MailSendArgsSchema = Type.Tuple([
       member: Type.String({ minLength: 1, maxLength: 64 }),
       variables: VariablesSchema,
       reference: ReferenceSchema,
+      replyTo: ReplyToSchema,
     },
     { additionalProperties: false },
   ),
@@ -29,6 +35,7 @@ export const MailSendExternalArgsSchema = Type.Tuple([
       address: Type.String({ minLength: 3, maxLength: 320, pattern: MAIL_ADDRESS_PATTERN }),
       variables: VariablesSchema,
       reference: ReferenceSchema,
+      replyTo: ReplyToSchema,
     },
     { additionalProperties: false },
   ),

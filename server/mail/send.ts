@@ -19,6 +19,7 @@ import type { DbClient } from '../db/client'
 import {
   MAIL_ADDRESS_PATTERN,
   getMailTemplateDefinition,
+  isPlainMailAddress,
   renderMailTemplate,
   type MailActivityStatus,
   type MailDefaults,
@@ -32,6 +33,7 @@ import { sendViaBrevo, sendViaMailgun, sendViaPostmark, sendViaResend } from './
 import { sendViaSes } from './sesDriver'
 import { formatFromHeader, MailDeliveryError, sendViaSmtp, type MailRetry, type OutgoingMail } from './smtpDriver'
 import { describeWordingProblem, getMailTemplate, siteMailVariables } from './templates'
+import { allowsAddressValues, MailReplyToRefusedError } from './recipientAllowlist'
 
 export class MailNotConfiguredError extends Error {
   constructor() {
@@ -118,6 +120,9 @@ export function assertSendable(mail: SiteMail): void {
   // A recipient or subject carrying a line break could add headers.
   if (!ADDRESS_RE.test(mail.to) || /[\r\n]/.test(mail.to) || /[\r\n]/.test(mail.subject)) {
     throw new MailDeliveryError('The message has an invalid recipient or subject.')
+  }
+  if (mail.replyTo !== undefined && !isPlainMailAddress(mail.replyTo)) {
+    throw new MailDeliveryError('The message has an invalid reply-to address.')
   }
 }
 
@@ -217,7 +222,7 @@ export async function carryThroughConnector(
     fromAddress: defaults.fromAddress,
     fromName: defaults.fromName,
     fromHeader: formatFromHeader(defaults.fromName, defaults.fromAddress),
-    replyTo: defaults.replyTo,
+    replyTo: mail.replyTo ?? defaults.replyTo,
   }
   const used = { id: connector.id, label: connector.label }
   const startedAt = Date.now()
@@ -318,7 +323,15 @@ export async function sendConnectorTest(
 /** Render a template (with the owner's edits) into a finished message. */
 export async function buildTemplateMail(
   db: DbClient,
-  input: { key: string; to: string; variables: Record<string, string> },
+  input: {
+    key: string
+    to: string
+    variables: Record<string, string>
+    /** Set when the sender named a site member: such an email is never to an allowlisted address. */
+    memberId?: string | null
+    /** A plugin's Reply-To for this email: only for an allowlisted recipient (`MailReplyToRefusedError`). */
+    replyTo?: string
+  },
   /**
    * `accept` (the default) is an email being asked for: a variable its
    * wording uses and the caller did not give is the caller's mistake, and
@@ -330,8 +343,13 @@ export async function buildTemplateMail(
   const template = await getMailTemplate(db, input.key)
   if (!template) throw new Error(`unknown mail template "${input.key}"`)
   if (!template.sendingEnabled) throw new MailTemplateDisabledError()
+  // The site's own inboxes may be sent what the value rule keeps from strangers.
+  const options = { addressesAllowed: await allowsAddressValues(db, input) }
+  if (input.replyTo !== undefined && !(options.addressesAllowed && isPlainMailAddress(input.replyTo))) {
+    throw new MailReplyToRefusedError()
+  }
   const values = { ...(await siteMailVariables(db)), ...input.variables }
-  let rendered = renderMailTemplate(template, values)
+  let rendered = renderMailTemplate(template, values, options)
   // The owner's wording cannot be sent as written: a link that does not
   // stand alone, a name in braces that is not a variable, or (for an email
   // already queued) a variable the email was queued without.
@@ -347,6 +365,7 @@ export async function buildTemplateMail(
       rendered = renderMailTemplate(
         { key: input.key, subject: definition.defaultSubject, body: definition.defaultBody, variables: template.variables },
         values,
+        options,
       )
     }
   }
@@ -361,6 +380,7 @@ export async function buildTemplateMail(
     subject: rendered.subject,
     text: rendered.text,
     html: rendered.html,
+    ...(input.replyTo !== undefined ? { replyTo: input.replyTo } : {}),
     ...(note ? { note } : {}),
   }
 }

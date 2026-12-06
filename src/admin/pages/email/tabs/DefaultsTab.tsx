@@ -13,6 +13,7 @@ import { saveCmsMailDefaults } from '@core/persistence'
 import { getErrorMessage } from '@core/utils/errorMessage'
 import { connectorEndpoint } from '../connectorCatalog'
 import styles from '../EmailPage.module.css'
+import { RecipientAllowlist } from './RecipientAllowlist'
 
 const ADDRESS_RE = new RegExp(MAIL_ADDRESS_PATTERN)
 
@@ -106,57 +107,60 @@ export function DefaultsTab({
             </Button>
           </div>
         ) : (
-          <form className={styles.defaultsForm} onSubmit={(event) => void handleSave(event)}>
-            <div className={ws.providerSetupField}>
-              <label htmlFor={ids.connector}>Send through</label>
-              <div>
-                <Select
-                  id={ids.connector}
-                  value={form.defaultConnectorId ?? ''}
-                  onChange={(event) => set('defaultConnectorId', event.currentTarget.value || null)}
-                >
-                  <option value="">No connector (email is not sent)</option>
-                  {overview.connectors.map((connector) => (
-                    <option key={connector.id} value={connector.id}>
-                      {connector.label} ({connectorEndpoint(connector)})
-                    </option>
-                  ))}
-                </Select>
-                <p>Every email the site sends goes through this connector.</p>
+          <div className={styles.defaultsColumn}>
+            <form className={styles.defaultsForm} onSubmit={(event) => void handleSave(event)}>
+              <div className={ws.providerSetupField}>
+                <label htmlFor={ids.connector}>Send through</label>
+                <div>
+                  <Select
+                    id={ids.connector}
+                    value={form.defaultConnectorId ?? ''}
+                    onChange={(event) => set('defaultConnectorId', event.currentTarget.value || null)}
+                  >
+                    <option value="">No connector (email is not sent)</option>
+                    {overview.connectors.map((connector) => (
+                      <option key={connector.id} value={connector.id}>
+                        {connector.label} ({connectorEndpoint(connector)})
+                      </option>
+                    ))}
+                  </Select>
+                  <p>Every email the site sends goes through this connector.</p>
+                </div>
               </div>
-            </div>
 
-            <div className={ws.providerSetupField}>
-              <label htmlFor={ids.name}>Sender name<span>Optional</span></label>
-              <div>
-                <Input id={ids.name} value={form.fromName} onChange={(event) => set('fromName', event.currentTarget.value)} placeholder="My Website" />
-                <p>Shown before the address in the recipient’s inbox.</p>
+              <div className={ws.providerSetupField}>
+                <label htmlFor={ids.name}>Sender name<span>Optional</span></label>
+                <div>
+                  <Input id={ids.name} value={form.fromName} onChange={(event) => set('fromName', event.currentTarget.value)} placeholder="My Website" />
+                  <p>Shown before the address in the recipient’s inbox.</p>
+                </div>
               </div>
-            </div>
 
-            <div className={ws.providerSetupField}>
-              <label htmlFor={ids.address}>Sender address</label>
-              <div>
-                <Input id={ids.address} type="email" value={form.fromAddress} onChange={(event) => set('fromAddress', event.currentTarget.value)} placeholder="hello@example.com" autoComplete="off" />
-                <p>The address email comes from. The connector’s provider must be allowed to send as it.</p>
+              <div className={ws.providerSetupField}>
+                <label htmlFor={ids.address}>Sender address</label>
+                <div>
+                  <Input id={ids.address} type="email" value={form.fromAddress} onChange={(event) => set('fromAddress', event.currentTarget.value)} placeholder="hello@example.com" autoComplete="off" />
+                  <p>The address email comes from. The connector’s provider must be allowed to send as it.</p>
+                </div>
               </div>
-            </div>
 
-            <div className={ws.providerSetupField}>
-              <label htmlFor={ids.reply}>Reply-to<span>Optional</span></label>
-              <div>
-                <Input id={ids.reply} type="email" value={form.replyTo} onChange={(event) => set('replyTo', event.currentTarget.value)} placeholder="support@example.com" autoComplete="off" />
-                <p>Where replies go, when that is not the sender address.</p>
+              <div className={ws.providerSetupField}>
+                <label htmlFor={ids.reply}>Reply-to<span>Optional</span></label>
+                <div>
+                  <Input id={ids.reply} type="email" value={form.replyTo} onChange={(event) => set('replyTo', event.currentTarget.value)} placeholder="support@example.com" autoComplete="off" />
+                  <p>Where replies go, when that is not the sender address.</p>
+                </div>
               </div>
-            </div>
 
-            <div className={styles.defaultsActions}>
-              {invalid && <span role="alert" className={styles.warning}>{invalid}</span>}
-              <Button type="submit" variant="primary" size="md" disabled={!dirty || invalid !== null} busy={saving}>
-                Save defaults
-              </Button>
-            </div>
-          </form>
+              <div className={styles.defaultsActions}>
+                {invalid && <span role="alert" className={styles.warning}>{invalid}</span>}
+                <Button type="submit" variant="primary" size="md" disabled={!dirty || invalid !== null} busy={saving}>
+                  Save defaults
+                </Button>
+              </div>
+            </form>
+            <RecipientAllowlist addresses={overview.recipientAllowlist} onChanged={onChanged} />
+          </div>
         )}
         <aside className={styles.deliveryStatus} aria-label="Delivery status">
           <div className={styles.modeTile} data-mode={overview.mode} role="status">

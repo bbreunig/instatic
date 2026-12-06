@@ -479,20 +479,23 @@ globalThis.__buildApi = function buildApi() {
             to?: { member?: unknown; address?: unknown }
             variables?: unknown
             reference?: unknown
+            replyTo?: unknown
           }
           const to = mail.to && typeof mail.to === 'object' ? mail.to : {}
-          const rest: { template: string; variables: unknown; reference?: string } = {
+          const rest: { template: string; variables: unknown; reference?: string; replyTo?: string } = {
             template: String(mail.template),
             variables: mail.variables === undefined || mail.variables === null ? {} : mail.variables,
           }
           if (mail.reference !== undefined && mail.reference !== null) rest.reference = String(mail.reference)
+          // The host decides whether it may be used: one plain address, to an allowlisted recipient.
+          if (mail.replyTo !== undefined && mail.replyTo !== null) rest.replyTo = String(mail.replyTo)
           if (typeof to.member === 'string' && to.address === undefined) {
             assertTargetPermission('cms.mail.send')
-            return call('cms.mail.send', [{ template: rest.template, member: to.member, variables: rest.variables, reference: rest.reference }])
+            return call('cms.mail.send', [{ template: rest.template, member: to.member, variables: rest.variables, reference: rest.reference, replyTo: rest.replyTo }])
           }
           if (typeof to.address === 'string' && to.member === undefined) {
             assertTargetPermission('cms.mail.sendExternal')
-            return call('cms.mail.sendExternal', [{ template: rest.template, address: to.address, variables: rest.variables, reference: rest.reference }])
+            return call('cms.mail.sendExternal', [{ template: rest.template, address: to.address, variables: rest.variables, reference: rest.reference, replyTo: rest.replyTo }])
           }
           throw new TypeError('mail.send needs `to: { member: id }` or `to: { address }`')
         },

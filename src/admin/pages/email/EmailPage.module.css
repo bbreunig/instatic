@@ -99,6 +99,34 @@
 }
 
 .defaultsEmpty { justify-items: start; }
+
+.defaultsColumn {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4xl);
+}
+
+.allowlist {
+  display: grid;
+  gap: var(--space-xs);
+  margin: var(--space-m) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.allowlist li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+  font-size: var(--text-s);
+}
+
+.allowlistAdd {
+  display: flex;
+  gap: var(--space-m);
+  align-items: center;
+}
 .defaultsEmpty p { margin: 0; }
 
 @media (max-width: 760px) {

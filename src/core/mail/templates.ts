@@ -193,6 +193,7 @@ interface Filling {
   links: ReadonlySet<string>
   /** A plugin's template: no images, and only `https` in an address written out. */
   strict: boolean
+  addressesAllowed: boolean // see renderMailTemplate
   /** Every variable the template declares, when it says: only those can be missing rather than merely unknown. */
   declared: ReadonlySet<string>
   refused: Set<string>
@@ -297,14 +298,14 @@ function addressInText(written: string): string | null {
  * clickable address (`addressInText`): the owner approved a template's
  * wording, and a value must not be a way to put a link into it that the
  * owner never saw. A best-effort barrier, not a guarantee: see the threat
- * model in `docs/features/email.md`.
+ * model in `docs/features/email.md`. `addressesAllowed` lifts the address rule only.
  */
-export function mailValueProblem(kind: 'text' | 'link' | undefined, value: string): string | null {
+export function mailValueProblem(kind: 'text' | 'link' | undefined, value: string, options: { addressesAllowed?: boolean } = {}): string | null {
   const cleaned = cleanMailValue(value)
   if (hasControlCharacter(cleaned)) return 'contains a control character'
   if (kind !== 'link' && cleaned.trim() === '' && value !== '') return 'is only invisible characters'
   if (kind === 'link') return isWebAddress(cleaned.trim(), false) ? null : 'is not an http(s) address'
-  const found = addressInText(cleaned)
+  const found = options.addressesAllowed ? null : addressInText(cleaned)
   return found ? `contains ${found}; only a variable declared \`kind: "link"\` may carry an address` : null
 }
 
@@ -378,7 +379,7 @@ function fill(
     if (!mustStandAlone(name, value, filling)) {
       // In a plugin's template a text value may sit in a sentence, but not where it would help spell an address.
       const composes =
-        filling.strict &&
+        filling.strict && !filling.addressesAllowed &&
         !name.startsWith('site.') &&
         readings.some(({ flat, offset }) => composesAddress(flat, offset + at, offset + at + whole.length, value, filling))
       if (!composes) return value
@@ -647,11 +648,14 @@ function wrapInLayout(bodyHtml: string, siteName: string): string {
 /**
  * Render a template with values. Variables with no value are left as
  * written (`{like.this}`), so a typo is visible in the preview instead of
- * silently vanishing.
+ * silently vanishing. `addressesAllowed` (a plugin's email to an address on
+ * the owner's recipient allowlist): a `text` value may contain or help spell
+ * an address, in body and subject; it stays text, never markup or a link.
  */
 export function renderMailTemplate(
   template: { key?: string; subject: string; body: string; variables?: readonly MailTemplateVariable[] },
   variables: MailVariables,
+  options: { addressesAllowed?: boolean } = {},
 ): RenderedMail {
   const siteName = variables['site.name'] ?? ''
   const strict = isPluginMailTemplateKey(template.key)
@@ -661,6 +665,7 @@ export function renderMailTemplate(
     variables,
     links,
     strict,
+    addressesAllowed: strict && options.addressesAllowed === true,
     declared,
     refused: new Set(),
     missing: new Set(),

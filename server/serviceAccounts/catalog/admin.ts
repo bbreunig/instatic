@@ -1,5 +1,5 @@
 import { Type } from '@core/utils/typeboxHelpers'
-import { MailConnectorInputSchema, MailConnectorSecretInputSchema, MailDefaultsSchema, MailTemplateInputSchema, MailTemplateSendingSchema, MailTestInputSchema } from '@core/mail'
+import { MailConnectorInputSchema, MailConnectorSecretInputSchema, MailDefaultsSchema, MailRecipientAllowlistInputSchema, MailTemplateInputSchema, MailTemplateSendingSchema, MailTestInputSchema } from '@core/mail'
 import { CreateMemberAppBodySchema, MemberInviteInputSchema, MemberSettingsSchema, MemberTagInputSchema, MemberTagRemoveInputSchema } from '@core/members'
 import { UserCreateBodySchema, UserPatchBodySchema } from '../../handlers/cms/users'
 import { DASHBOARD_READERS } from '../../handlers/cms/dashboard'
@@ -42,6 +42,7 @@ export const adminOperations = [
   op('PUT', 'mail/connectors/:id/secret', mail, 'Replace the secret of an email connector', { bodySchema: MailConnectorSecretInputSchema }),
   op('POST', 'mail/connectors/:id/test', mail, 'Send a test email through this connector', { bodySchema: MailTestInputSchema }),
   op('PUT', 'mail/defaults', mail, 'Set the default email connector and sender', { bodySchema: MailDefaultsSchema }),
+  op('PUT', 'mail/recipient-allowlist', mail, 'Replace the email recipient allowlist', { bodySchema: MailRecipientAllowlistInputSchema }),
   op('GET', 'mail/templates', mail, 'List effective email templates'),
   op('PUT', 'mail/templates/:key', mail, 'Save an email template', { bodySchema: MailTemplateInputSchema }),
   op('PUT', 'mail/templates/:key/sending', mail, 'Turn sending on or off for an email template', { bodySchema: MailTemplateSendingSchema }),

@@ -51,18 +51,19 @@ import {
   hasDueMail,
   markQueuedMailSuspect,
   DELIVERY_MARGIN_MS,
-  encryptQueuedVariables,
+  encryptQueuedPayload,
   enqueueMail,
   holdQueuedMail,
   listAcceptedMail,
   listQueuedMailBy,
   markQueuedMailAccepted,
   QueuedMailUnreadableError,
-  readQueuedVariables,
+  readQueuedPayload,
   releaseStaleMailClaims,
   removeQueuedMail,
   rescheduleQueuedMail,
   type QueuedMail,
+  type QueuedPayload,
 } from './queue'
 import {
   assertSendable,
@@ -78,6 +79,7 @@ import {
   type SendDeps,
 } from './send'
 import type { MailRetry } from './smtpDriver'
+import { MailReplyToRefusedError } from './recipientAllowlist'
 
 /** How often an idle worker looks for due retries, expired email and a lifted pause. */
 const TICK_INTERVAL_MS = 15_000
@@ -116,6 +118,7 @@ export interface QueueTemplateMailInput {
   memberId?: string
   /** The sending plugin's install; its outcome is told to that install only. */
   installId?: string
+  replyTo?: string // a plugin's, for an allowlisted recipient only (recipientAllowlist.ts)
 }
 
 /**
@@ -168,8 +171,8 @@ export async function queueTemplateMail(
   // rather than looking as if it were about to leave.
   const paused = await connectorPauseReason(db, defaults.defaultConnectorId)
   const waitingFor = paused === null ? undefined : pausedMailMessage(paused)
-  // Encrypted before the transaction opens: see `encryptQueuedVariables`.
-  const payload = await encryptQueuedVariables(input.variables)
+  // Encrypted before the transaction opens: see `encryptQueuedPayload`.
+  const payload = await encryptQueuedPayload({ variables: input.variables, replyTo: input.replyTo })
   const deliverBefore = input.deliverBefore ?? Date.now() + MAIL_DELIVERY_WINDOW_MS
   // One transaction: the log never shows a waiting email the queue does not hold.
   await db.transaction(async (tx) => {
@@ -262,9 +265,9 @@ function refusedForItsOwnReasons(attempt: Attempt): boolean {
 
 /** Try one queued email once. */
 async function attemptQueuedMail(db: DbClient, mail: QueuedMail, deps: DrainDeps): Promise<Attempt> {
-  let variables: Record<string, string>
+  let payload: QueuedPayload
   try {
-    variables = await readQueuedVariables(mail)
+    payload = await readQueuedPayload(mail)
   } catch (err) {
     // Only a failed decryption means the values, and the links in them, are
     // gone for good. Anything else may pass.
@@ -313,7 +316,7 @@ async function attemptQueuedMail(db: DbClient, mail: QueuedMail, deps: DrainDeps
   }
   let rendered
   try {
-    rendered = await buildTemplateMail(db, { key: mail.kind, to: mail.to, variables }, 'deliver')
+    rendered = await buildTemplateMail(db, { key: mail.kind, to: mail.to, memberId: mail.memberId, ...payload }, 'deliver')
     assertSendable(rendered)
   } catch (err) {
     if (err instanceof MailTemplateDisabledError) {
@@ -326,7 +329,7 @@ async function attemptQueuedMail(db: DbClient, mail: QueuedMail, deps: DrainDeps
       message: getErrorMessage(err, 'The email could not be prepared.'),
       retry: 'never',
       reason:
-        err instanceof MailTemplateInvalidError || err instanceof MailVariableMissingError
+        err instanceof MailTemplateInvalidError || err instanceof MailVariableMissingError || err instanceof MailReplyToRefusedError
           ? 'template_invalid'
           : 'template_removed',
     }

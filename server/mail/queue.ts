@@ -29,8 +29,10 @@ import { releaseBacklogSlot } from './limits'
 
 const QueuedPayloadSchema = Type.Object({
   variables: Type.Record(Type.String(), Type.String()),
+  /** A plugin's Reply-To for an allowlisted recipient. Encrypted with the values: it is usually a visitor's address. */
+  replyTo: Type.Optional(Type.String()),
 })
-type QueuedPayload = Static<typeof QueuedPayloadSchema>
+export type QueuedPayload = Static<typeof QueuedPayloadSchema>
 
 /**
  * A claim older than this belonged to a worker that died mid-send. A
@@ -113,13 +115,12 @@ function toQueuedMail(row: QueueRow): QueuedMail {
 }
 
 /**
- * Encrypt the values of an email that is about to be queued. Done before the
- * transaction that queues it opens: loading the key and encrypting can fail,
- * and nothing that can fail for its own reasons belongs inside a transaction
- * on SQLite's one shared connection.
+ * Encrypt the values (and Reply-To) of an email that is about to be queued.
+ * Done before the transaction that queues it opens: loading the key and
+ * encrypting can fail, and nothing that can fail for its own reasons belongs
+ * inside a transaction on SQLite's one shared connection.
  */
-export async function encryptQueuedVariables(variables: Record<string, string>): Promise<EncryptedSecret> {
-  const payload: QueuedPayload = { variables }
+export async function encryptQueuedPayload(payload: QueuedPayload): Promise<EncryptedSecret> {
   return encryptSecret(await loadMasterKey(), JSON.stringify(payload))
 }
 
@@ -163,11 +164,11 @@ export class QueuedMailUnreadableError extends Error {
 }
 
 /**
- * The values a queued email was accepted with. Throws
+ * The values (and Reply-To) a queued email was accepted with. Throws
  * `QueuedMailUnreadableError` only when decryption fails; anything else (a
  * key that cannot be loaded right now) is the caller's to retry.
  */
-export async function readQueuedVariables(mail: QueuedMail): Promise<Record<string, string>> {
+export async function readQueuedPayload(mail: QueuedMail): Promise<QueuedPayload> {
   const key = await loadMasterKey()
   let plaintext: string
   try {
@@ -177,7 +178,7 @@ export async function readQueuedVariables(mail: QueuedMail): Promise<Record<stri
   }
   const parsed = safeParseJson(plaintext, QueuedPayloadSchema)
   if (!parsed.ok) throw parsed.error
-  return parsed.value.variables
+  return parsed.value
 }
 
 /**

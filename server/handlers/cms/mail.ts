@@ -7,6 +7,7 @@
  *   PUT    /admin/api/cms/mail/connectors/:id/secret    — replace its secret (step-up)
  *   POST   /admin/api/cms/mail/connectors/:id/test      — send a test through it
  *   PUT    /admin/api/cms/mail/defaults                 — default connector and sender (step-up)
+ *   PUT    /admin/api/cms/mail/recipient-allowlist      — the site's own inboxes plugins may send address-like values to (step-up)
  *   GET    /admin/api/cms/mail/templates                — every template, with edits applied
  *   PUT    /admin/api/cms/mail/templates/:key           — save a template's wording (step-up)
  *   PUT    /admin/api/cms/mail/templates/:key/sending   — turn sending on or off (step-up)
@@ -29,11 +30,14 @@ import {
   MailConnectorInputSchema,
   MailConnectorSecretInputSchema,
   MailDefaultsSchema,
+  MailRecipientAllowlistInputSchema,
   MailTemplateInputSchema,
   MailTemplateSendingSchema,
   MailTestInputSchema,
   TEST_MAIL_TEMPLATE_KEY,
   getMailTemplateDefinition,
+  isPlainMailAddress,
+  normalizeAllowlistedAddress,
   sampleMailVariables,
   type MailActivityPeriod,
   type MailActivityStatus,
@@ -51,6 +55,7 @@ import {
 } from '../../mail/connectors'
 import { setMailTemplateSending, wakeMailQueue } from '../../mail/delivery'
 import { getMailDefaults, saveMailDefaults } from '../../mail/defaults'
+import { listRecipientAllowlist, saveRecipientAllowlist } from '../../mail/recipientAllowlist'
 import {
   buildTemplateMail,
   mailDeliveryMode,
@@ -84,6 +89,7 @@ async function readOverview(db: DbClient): Promise<MailOverview> {
     defaults,
     publicOrigin: configuredPublicOrigin(),
     privateHostsAllowed: privateMailHostsAllowed(),
+    recipientAllowlist: await listRecipientAllowlist(db),
   }
 }
 
@@ -214,6 +220,28 @@ async function handleSaveDefaults(req: Request, db: DbClient): Promise<Response>
   return jsonResponse({ overview: await readOverview(db) })
 }
 
+/**
+ * Replace the recipient allowlist. Step-up, like the defaults: an address on
+ * it receives what the value rule keeps from strangers.
+ */
+async function handleSaveRecipientAllowlist(req: Request, db: DbClient): Promise<Response> {
+  const user = await gate(req, db, true)
+  if (user instanceof Response) return user
+  const input = await readValidatedBody(req, MailRecipientAllowlistInputSchema)
+  if (!input) return badRequest('Invalid recipient allowlist')
+  const addresses = [...new Set(input.addresses.map(normalizeAllowlistedAddress))]
+  if (!addresses.every(isPlainMailAddress)) return badRequest('Every entry must be one plain email address')
+  await saveRecipientAllowlist(db, addresses)
+  await createAuditEvent(db, {
+    actorUserId: user.id,
+    action: 'mail.allowlist.update',
+    targetType: 'mail',
+    metadata: { addresses },
+    ...requestAuditContext(req),
+  })
+  return jsonResponse({ overview: await readOverview(db) })
+}
+
 // ─── Templates ─────────────────────────────────────────────────────────────
 
 async function handleListTemplates(req: Request, db: DbClient): Promise<Response> {
@@ -333,6 +361,7 @@ export const MAIL_ROUTES: Route<[]>[] = [
   { method: 'PUT', pattern: CONNECTOR_SECRET, handler: handleSetSecret },
   { method: 'POST', pattern: CONNECTOR_TEST, handler: handleTestConnector },
   { method: 'PUT', pattern: `${MAIL_PREFIX}/defaults`, handler: handleSaveDefaults },
+  { method: 'PUT', pattern: `${MAIL_PREFIX}/recipient-allowlist`, handler: handleSaveRecipientAllowlist },
   { method: 'GET', pattern: `${MAIL_PREFIX}/templates`, handler: handleListTemplates },
   { method: 'PUT', pattern: TEMPLATE_SENDING, handler: handleTemplateSending },
   { method: 'PUT', pattern: TEMPLATE, handler: handleSaveTemplate },
