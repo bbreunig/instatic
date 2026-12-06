@@ -8,6 +8,7 @@ import {
   type CoreCapability,
 } from '../auth/capabilities'
 import type { RoleRow } from '../types'
+import { isDelegableCapability } from '@core/capabilities'
 import { nowIso } from '@core/utils/isoDate'
 
 export interface Role {
@@ -29,6 +30,12 @@ export class RoleMutationError extends Error {
     this.name = 'RoleMutationError'
     this.status = status
   }
+}
+
+/** An owner-only capability (`roles.manage`, `mail.allowlist.manage`) is never granted to another role. */
+function assertDelegable(capabilities: readonly CoreCapability[]): void {
+  const reserved = capabilities.find((capability) => !isDelegableCapability(capability))
+  if (reserved) throw new RoleMutationError(`${reserved} is reserved for the Owner role`)
 }
 
 function rowToRole(row: RoleRow): Role {
@@ -112,9 +119,7 @@ export async function createCustomRole(
     capabilities: CoreCapability[]
   },
 ): Promise<Role> {
-  if (input.capabilities.includes('roles.manage')) {
-    throw new RoleMutationError('roles.manage is reserved for the Owner role')
-  }
+  assertDelegable(input.capabilities)
   const name = input.name.trim()
   if (!name) throw new RoleMutationError('Role name is required')
 
@@ -156,9 +161,7 @@ export async function updateRole(
   if (current.id === OWNER_ROLE_ID) {
     throw new RoleMutationError('The Owner role is locked and cannot be edited', 409)
   }
-  if (input.capabilities?.includes('roles.manage')) {
-    throw new RoleMutationError('roles.manage is reserved for the Owner role')
-  }
+  if (input.capabilities) assertDelegable(input.capabilities)
 
   const name = input.name === undefined ? current.name : input.name.trim()
   if (!name) throw new RoleMutationError('Role name is required')

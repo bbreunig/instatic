@@ -8,7 +8,7 @@ For the broader auth flow (sessions, MFA, step-up), see [docs/features/auth-and-
 
 ## TL;DR
 
-- Defined as a `const` array in `src/core/capabilities.ts` (`@core/capabilities`); `CoreCapability` is derived via `typeof CORE_CAPABILITIES[number]`. **43 capabilities.**
+- Defined as a `const` array in `src/core/capabilities.ts` (`@core/capabilities`); `CoreCapability` is derived via `typeof CORE_CAPABILITIES[number]`. **44 capabilities.**
 - Handlers gate on capability, not on role: `requireCapability(req, db, 'site.read')`.
 - The **Owner AND Admin** roles get their capability lists force-resynced from `SYSTEM_ROLES` on every server boot. Hand-edits to either built-in role through the admin UI are restored at next boot — they are code-level decisions, not runtime ones.
 - Adding a capability: append the literal to `CORE_CAPABILITIES` in `src/core/capabilities.ts` (one place — server imports it), add it to the relevant `SYSTEM_ROLES` entries, wire `requireCapability(...)` at the gate point, and add picker meta + groups for the role-edit dialog. The two architecture tests (`capability-picker-coverage.test.ts`, `cms-handlers-capability-gated.test.ts`) catch missing pieces.
@@ -16,7 +16,7 @@ For the broader auth flow (sessions, MFA, step-up), see [docs/features/auth-and-
 
 ---
 
-## The 43 core capabilities
+## The 44 core capabilities
 
 ### Read
 
@@ -125,7 +125,7 @@ Was a single `plugins.manage`. Split per the four very different blast radii: re
 Role assignment is also bounded by delegation: a `users.manage` actor may
 assign only roles whose complete capability set is already held by that actor.
 This applies to both creating users and changing an existing user's role.
-`roles.manage` cannot be stored on any non-Owner role.
+`roles.manage` and `mail.allowlist.manage` (`OWNER_ONLY_CAPABILITIES`) cannot be stored on any non-Owner role.
 
 ### Audit
 
@@ -138,6 +138,7 @@ This applies to both creating users and changing an existing user's role.
 | Capability       | Grants                                                              | Roles         |
 |------------------|---------------------------------------------------------------------|---------------|
 | `mail.manage`    | The Email workspace (`/admin/api/cms/mail/*`): connectors, defaults, templates, test sends, activity. Adding or removing a connector, replacing its secret and changing the defaults also need step-up. | Owner, Admin |
+| `mail.allowlist.manage` | The recipient allowlist (`PUT /admin/api/cms/mail/recipient-allowlist`, also step-up): the site's own inboxes a plugin's email may carry address-like values and a `replyTo` to. Never on a service account. | **Owner only.** |
 
 ### Members
 
@@ -167,8 +168,8 @@ Four built-in `SYSTEM_ROLES`:
 
 | Role     | id        | Capabilities                                                                 | Boot behaviour |
 |----------|-----------|------------------------------------------------------------------------------|----------------|
-| Owner    | `owner`   | All 43 (`CORE_CAPABILITIES`)                                                 | Force-resynced on every boot. Owner-only `roles.manage`. |
-| Admin    | `admin`   | All 43 except `roles.manage`                                                 | **Force-resynced on every boot** (changed from previous "seeded once"). Hand-edits restored at boot. |
+| Owner    | `owner`   | All 44 (`CORE_CAPABILITIES`)                                                 | Force-resynced on every boot. Owner-only `roles.manage`, `mail.allowlist.manage`. |
+| Admin    | `admin`   | All 44 except `roles.manage` and `mail.allowlist.manage`                     | **Force-resynced on every boot** (changed from previous "seeded once"). Hand-edits restored at boot. |
 | Client   | `client`  | `dashboard.read`, `site.read`, `site.content.edit`, `media.read`, `data.custom.tables.read` | Seeded once; freely editable. Sees custom tables only — never the system tables. |
 | No access | `member` | (none)                                                                       | Seeded once; freely editable. An admin account with nothing granted; unrelated to site members. |
 

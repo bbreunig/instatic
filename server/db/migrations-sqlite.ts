@@ -2000,11 +2000,24 @@ export const sqliteMigrations: Migration[] = [
   {
     // Fork patch: the owner's list of the site's own inboxes that a plugin's
     // email may carry address-like values to (see server/mail/recipientAllowlist.ts).
-    id: '047_mail_recipient_allowlist',
+    // A fork-only id upstream's `NNN_` ids never take (ids are matched as a set,
+    // never compared). Keep this entry last when rebasing onto new upstream migrations.
+    id: 'mailrecipients_001_recipient_allowlist',
     sql: `
       create table mail_recipient_allowlist (
         address text primary key
       );
+
+      -- Owner-only (OWNER_ONLY_CAPABILITIES); the boot resync grants it too.
+      update roles
+         set capabilities_json = json_insert(capabilities_json, '$[#]', 'mail.allowlist.manage'),
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+       where id = 'owner'
+         and not exists (
+               select 1
+                 from json_each(roles.capabilities_json)
+                where value = 'mail.allowlist.manage'
+             );
     `,
   },
 ]

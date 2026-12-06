@@ -74,6 +74,11 @@ export class MailTemplateInvalidError extends Error {
   }
 }
 
+/** A refusal that reaches a plugin as `template_invalid`: wording that cannot be filled, or a `replyTo` it may not have. */
+export function isTemplateInvalidError(err: unknown): err is MailTemplateInvalidError | MailReplyToRefusedError {
+  return err instanceof MailTemplateInvalidError || err instanceof MailReplyToRefusedError
+}
+
 /** Carries one message through one connector. Replaceable in tests. */
 export type MailCarrier = (
   connector: ResolvedConnector,

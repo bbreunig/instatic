@@ -99,6 +99,7 @@
 }
 
 .defaultsEmpty { justify-items: start; }
+.defaultsEmpty p { margin: 0; }
 
 .defaultsColumn {
   display: grid;
@@ -127,7 +128,6 @@
   gap: var(--space-m);
   align-items: center;
 }
-.defaultsEmpty p { margin: 0; }
 
 @media (max-width: 760px) {
   .defaultsLayout, .connectorSetup { grid-template-columns: minmax(0, 1fr); }

@@ -7,7 +7,7 @@
  *   PUT    /admin/api/cms/mail/connectors/:id/secret    — replace its secret (step-up)
  *   POST   /admin/api/cms/mail/connectors/:id/test      — send a test through it
  *   PUT    /admin/api/cms/mail/defaults                 — default connector and sender (step-up)
- *   PUT    /admin/api/cms/mail/recipient-allowlist      — the site's own inboxes plugins may send address-like values to (step-up)
+ *   PUT    /admin/api/cms/mail/recipient-allowlist      — the site's own inboxes plugins may send address-like values to (owner only, step-up)
  *   GET    /admin/api/cms/mail/templates                — every template, with edits applied
  *   PUT    /admin/api/cms/mail/templates/:key           — save a template's wording (step-up)
  *   PUT    /admin/api/cms/mail/templates/:key/sending   — turn sending on or off (step-up)
@@ -221,12 +221,15 @@ async function handleSaveDefaults(req: Request, db: DbClient): Promise<Response>
 }
 
 /**
- * Replace the recipient allowlist. Step-up, like the defaults: an address on
- * it receives what the value rule keeps from strangers.
+ * Replace the recipient allowlist. Owner only (`mail.allowlist.manage` is
+ * not delegable, so no admin role or service account holds it) and step-up:
+ * an address on it receives what the value rule keeps from strangers.
  */
 async function handleSaveRecipientAllowlist(req: Request, db: DbClient): Promise<Response> {
-  const user = await gate(req, db, true)
+  const user = await requireCapability(req, db, 'mail.allowlist.manage')
   if (user instanceof Response) return user
+  const stepUpRequired = await requireStepUp(req, db, user)
+  if (stepUpRequired) return stepUpRequired
   const input = await readValidatedBody(req, MailRecipientAllowlistInputSchema)
   if (!input) return badRequest('Invalid recipient allowlist')
   const addresses = [...new Set(input.addresses.map(normalizeAllowlistedAddress))]

@@ -18,10 +18,13 @@ export const MAIL_ADDRESS_PATTERN = '^[^\\s@]+@[^\\s@]+$'
  * Strict: one bare address and nothing else, as an entry of the recipient
  * allowlist or a plugin's `replyTo` must be. A dot-atom local part and a
  * dotted domain of letter, digit and hyphen labels: no display name, quotes,
- * comment, list, space or line break, so it can stand alone in a header.
+ * comment, list, space or line break, so it can stand alone in a header. `%`,
+ * `=` and `?` are refused too, though RFC 5322 allows them: they are how
+ * `%0d%0a`, quoted-printable `=0D=0A` and `=?…?=` encoded words spell a
+ * line break that a later decoder could restore.
  */
 const PLAIN_MAIL_ADDRESS_RE =
-  /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/
+  /^[A-Za-z0-9!#$&'*+/^_`{|}~-]+(\.[A-Za-z0-9!#$&'*+/^_`{|}~-]+)*@[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/
 const PLAIN_MAIL_ADDRESS_MAX_LENGTH = 254
 
 export function isPlainMailAddress(value: unknown): value is string {

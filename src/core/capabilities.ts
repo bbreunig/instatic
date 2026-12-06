@@ -62,6 +62,9 @@ export const CORE_CAPABILITIES = [
   'audit.read',
   // Outgoing mail: the SMTP account every account email is sent through.
   'mail.manage',
+  // The recipient allowlist: the site's own inboxes a plugin's email may
+  // carry address-like values to. Owner-only (see OWNER_ONLY_CAPABILITIES).
+  'mail.allowlist.manage',
   // Site members (people who sign in on the published site, not admin
   // users): `read` lists and views them, `manage` changes them and the
   // member settings.
@@ -95,7 +98,7 @@ export type CoreCapability = typeof CORE_CAPABILITIES[number]
  * than delegable role grants. Keeping this policy beside CORE_CAPABILITIES
  * gives the server and role editor one shared source of truth.
  */
-export const OWNER_ONLY_CAPABILITIES = ['roles.manage'] as const satisfies readonly CoreCapability[]
+export const OWNER_ONLY_CAPABILITIES = ['roles.manage', 'mail.allowlist.manage'] as const satisfies readonly CoreCapability[]
 
 export const OWNER_ONLY_CAPABILITY_SET: ReadonlySet<CoreCapability> = new Set<CoreCapability>(OWNER_ONLY_CAPABILITIES)
 export function isDelegableCapability(capability: CoreCapability): boolean {

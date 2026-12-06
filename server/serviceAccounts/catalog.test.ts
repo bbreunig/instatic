@@ -27,7 +27,9 @@ test('the service catalog covers the operational route tables and contains uniqu
   expect(new Set(keys).size).toBe(keys.length)
   const tables = [
     ...FONTS_ROUTES, ...REGISTRY_ROUTES, ...MEDIA_ROUTES, ...MEDIA_FOLDER_ROUTES, ...LOOP_SOURCE_ROUTES,
-    ...PLUGIN_ROUTES, ...DATA_ROW_ROUTES, ...MEMBER_ROUTES, ...MAIL_ROUTES, ...USERS_ROUTES,
+    ...PLUGIN_ROUTES, ...DATA_ROW_ROUTES, ...MEMBER_ROUTES, ...USERS_ROUTES,
+    // The recipient allowlist is installation-owner only (`mail.allowlist.manage`), never a service operation.
+    ...MAIL_ROUTES.filter(route => route.pattern !== '/admin/api/cms/mail/recipient-allowlist'),
     ...ROLES_ROUTES.filter(route => route.method === 'GET'), // mutations are installation-owner only
   ]
   for (const route of tables) {

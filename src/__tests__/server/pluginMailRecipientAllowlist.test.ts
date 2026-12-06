@@ -189,14 +189,32 @@ describe('the recipient allowlist for plugin email', () => {
       expect((await overview()).recipientAllowlist).toEqual([INBOX])
     })
 
-    it('is the owner\'s to change: it needs mail.manage and a fresh step-up', async () => {
+    it('is the owner\'s alone to change, with a fresh step-up: an admin or a mail manager is refused', async () => {
       const editor = await h.createRoleUser({ name: 'Writer', slug: 'writer', capabilities: ['content.edit.any'] })
       expect((await setAllowlist([INBOX], editor.cookie)).status).toBe(403)
       const manager = await h.createRoleUser({ name: 'Mailer', slug: 'mailer', capabilities: ['mail.manage'] })
-      const unconfirmed = await setAllowlist([INBOX], manager.cookie)
+      expect((await setAllowlist([INBOX], await h.stepUp(manager.cookie))).status).toBe(403)
+      await h.createUser({ email: 'admin@example.org', roleId: 'admin' })
+      const admin = await h.stepUp(await h.sessionForEmail('admin@example.org'))
+      expect((await setAllowlist([INBOX], admin)).status).toBe(403)
+      // An admin still sees the list: the Email workspace is theirs.
+      expect((await readJson<{ overview: MailOverview }>(await h.cms('/admin/api/cms/mail', { cookie: admin }))).overview.recipientAllowlist)
+        .toEqual([])
+      const { rows } = await h.db<{ email: string }>`select email from users where role_id = 'owner'`
+      const unconfirmed = await setAllowlist([INBOX], await h.sessionForEmail(rows[0].email))
       expect(unconfirmed.status).toBe(401)
       expect(await unconfirmed.json()).toEqual({ error: 'step_up_required' })
-      expect((await setAllowlist([INBOX], await h.stepUp(manager.cookie))).status).toBe(200)
+      expect((await setAllowlist([INBOX], owner)).status).toBe(200)
+    })
+
+    it('cannot be handed to another role: the capability is the owner\'s', async () => {
+      const res = await h.cms('/admin/api/cms/roles', {
+        method: 'POST',
+        cookie: owner,
+        json: { name: 'Inboxes', slug: 'inboxes', description: '', capabilities: ['mail.allowlist.manage'] },
+      })
+      expect(res.status).toBe(400)
+      expect(await res.text()).toContain('mail.allowlist.manage is reserved for the Owner role')
     })
   })
 
@@ -311,6 +329,13 @@ describe('the recipient allowlist for plugin email', () => {
         '',
         `${'a'.repeat(250)}@example.com`,
         42,
+        // Encoded line breaks a later decoder could restore.
+        'visitor%0d%0aBcc:victim@example.org',
+        'visitor%0D%0A@example.com',
+        'visitor=0D=0ABcc=3Avictim@example.org',
+        '=?utf-8?q?visitor=0D=0ABcc:victim?=@example.com',
+        '=?utf-8?b?dmlzaXRvcg==?=@example.com',
+        'visitor?@example.com',
       ]) {
         const answer = await send({ template: 'form.submitted', to: { address: INBOX }, variables: plain, replyTo })
         expect({ replyTo, error: String(answer.error).slice(0, 17) }).toEqual({ replyTo, error: 'template_invalid:' })

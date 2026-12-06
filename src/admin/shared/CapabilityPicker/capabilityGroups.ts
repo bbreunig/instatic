@@ -69,6 +69,6 @@ export const CAPABILITY_GROUPS: readonly CapabilityPickerGroup[] = [
   },
   { title: 'Users & Roles', capabilities: ['users.manage', 'roles.manage'] },
   { title: 'Audit', capabilities: ['audit.read'] },
-  { title: 'Email', capabilities: ['mail.manage'] },
+  { title: 'Email', capabilities: ['mail.manage', 'mail.allowlist.manage'] },
   { title: 'Members', capabilities: ['members.read', 'members.manage'] },
 ]

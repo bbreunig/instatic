@@ -187,13 +187,12 @@ interface Reading {
 }
 
 /** How values are put into one template: for whom the stand-alone rule holds, and what it turned away. */
-interface Filling {
+interface Filling extends Required<MailValueOptions> {
   variables: MailVariables
   /** The variables the template declares as links (`kind: 'link'`). */
   links: ReadonlySet<string>
   /** A plugin's template: no images, and only `https` in an address written out. */
   strict: boolean
-  addressesAllowed: boolean // see renderMailTemplate
   /** Every variable the template declares, when it says: only those can be missing rather than merely unknown. */
   declared: ReadonlySet<string>
   refused: Set<string>
@@ -291,6 +290,9 @@ function addressInText(written: string): string | null {
   return null
 }
 
+/** `addressesAllowed`: a plugin's email to an allowlisted recipient. A `text` value may then contain or help spell an address (body and subject); it stays text, never markup or a link. */
+export interface MailValueOptions { addressesAllowed?: boolean }
+
 /**
  * Why a value may not be sent in a variable of this kind, or null when it
  * may. Checked on the cleaned value (`cleanMailValue`). A `link` must be an
@@ -300,7 +302,7 @@ function addressInText(written: string): string | null {
  * owner never saw. A best-effort barrier, not a guarantee: see the threat
  * model in `docs/features/email.md`. `addressesAllowed` lifts the address rule only.
  */
-export function mailValueProblem(kind: 'text' | 'link' | undefined, value: string, options: { addressesAllowed?: boolean } = {}): string | null {
+export function mailValueProblem(kind: 'text' | 'link' | undefined, value: string, options: MailValueOptions = {}): string | null {
   const cleaned = cleanMailValue(value)
   if (hasControlCharacter(cleaned)) return 'contains a control character'
   if (kind !== 'link' && cleaned.trim() === '' && value !== '') return 'is only invisible characters'
@@ -648,14 +650,12 @@ function wrapInLayout(bodyHtml: string, siteName: string): string {
 /**
  * Render a template with values. Variables with no value are left as
  * written (`{like.this}`), so a typo is visible in the preview instead of
- * silently vanishing. `addressesAllowed` (a plugin's email to an address on
- * the owner's recipient allowlist): a `text` value may contain or help spell
- * an address, in body and subject; it stays text, never markup or a link.
+ * silently vanishing.
  */
 export function renderMailTemplate(
   template: { key?: string; subject: string; body: string; variables?: readonly MailTemplateVariable[] },
   variables: MailVariables,
-  options: { addressesAllowed?: boolean } = {},
+  options: MailValueOptions = {},
 ): RenderedMail {
   const siteName = variables['site.name'] ?? ''
   const strict = isPluginMailTemplateKey(template.key)

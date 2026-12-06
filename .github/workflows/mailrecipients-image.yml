@@ -5,7 +5,10 @@ name: Image (mail recipients build)
 # (for example 0.0.24-mailrecipients) on a manual run or a pushed
 # `mailrecipients-v*` tag. The tag pattern deliberately does not match
 # upstream's `v*.*.*`, so release.yml (which publishes to corebunch) never
-# runs for it. Only the current and the previous image are kept.
+# runs for it. Each push also gets an immutable `…-mailrecipients-<sha>` tag,
+# so the previous image stays tagged when the moving tag moves on. Only the
+# current and the previous mailrecipients image are kept; any other version
+# in the package (another tag, or an untagged one) is never deleted.
 
 on:
   workflow_dispatch:
@@ -64,6 +67,7 @@ jobs:
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "image=ghcr.io/${OWNER}/instatic" >> "$GITHUB_OUTPUT"
           echo "tag=${VERSION}-mailrecipients" >> "$GITHUB_OUTPUT"
+          echo "sha_tag=${VERSION}-mailrecipients-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
           echo "created=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
@@ -83,6 +87,7 @@ jobs:
           images: ${{ steps.version.outputs.image }}
           tags: |
             type=raw,value=${{ steps.version.outputs.tag }}
+            type=raw,value=${{ steps.version.outputs.sha_tag }}
 
       - name: Build and push image
         uses: docker/build-push-action@v7
@@ -90,8 +95,8 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          # One manifest per push and nothing else, so "keep two versions"
-          # below keeps two whole images (attestations would be versions too).
+          # One manifest per push and nothing else, so each image is exactly one
+          # package version (attestations would be extra, untagged versions).
           provenance: false
           sbom: false
           tags: ${{ steps.meta.outputs.tags }}
@@ -108,9 +113,28 @@ jobs:
     permissions:
       packages: write
     steps:
-      - name: Delete older image versions
-        uses: actions/delete-package-versions@v5
-        with:
-          package-name: instatic
-          package-type: container
-          min-versions-to-keep: 2
+      # actions/delete-package-versions filters by version name, which for a
+      # container image is its digest, not its tags. So instead this lists the
+      # versions and deletes only those whose every tag is one of ours
+      # (`<version>-mailrecipients` or `<version>-mailrecipients-<sha>`),
+      # newest two kept.
+      - name: Delete older mailrecipients image versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$OWNER_TYPE" = "Organization" ]; then BASE="orgs/$OWNER"; else BASE="users/$OWNER"; fi
+          gh api --paginate "$BASE/packages/container/instatic/versions?per_page=100" | jq -s 'add' > "$RUNNER_TEMP/versions.json"
+          jq -r '
+            [ .[]
+              | select((.metadata.container.tags | length) > 0)
+              | select(all(.metadata.container.tags[]; test("^[0-9][0-9A-Za-z.+-]*-mailrecipients(-[0-9a-f]{12})?$")))
+            ]
+            | sort_by(.created_at) | reverse | .[2:] | .[].id
+          ' "$RUNNER_TEMP/versions.json" | while read -r id; do
+            echo "Deleting package version $id"
+            gh api --method DELETE "$BASE/packages/container/instatic/versions/$id"
+          done

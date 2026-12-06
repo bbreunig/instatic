@@ -1931,11 +1931,20 @@ export const pgMigrations: Migration[] = [
   {
     // Fork patch: the owner's list of the site's own inboxes that a plugin's
     // email may carry address-like values to (see server/mail/recipientAllowlist.ts).
-    id: '047_mail_recipient_allowlist',
+    // A fork-only id upstream's `NNN_` ids never take (ids are matched as a set,
+    // never compared). Keep this entry last when rebasing onto new upstream migrations.
+    id: 'mailrecipients_001_recipient_allowlist',
     sql: `
       create table mail_recipient_allowlist (
         address text primary key
       );
+
+      -- Owner-only (OWNER_ONLY_CAPABILITIES); the boot resync grants it too.
+      update roles
+         set capabilities_json = capabilities_json || '["mail.allowlist.manage"]'::jsonb,
+             updated_at = now()
+       where id = 'owner'
+         and not (capabilities_json ? 'mail.allowlist.manage');
     `,
   },
 ]

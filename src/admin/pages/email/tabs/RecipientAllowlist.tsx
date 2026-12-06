@@ -2,9 +2,12 @@
  * The recipient allowlist: the site's own inboxes. A plugin's email to one
  * of them may carry values the value rule otherwise refuses (a visitor's
  * email address, a web address, `z.B.`) and may set its own Reply-To. Every
- * other recipient keeps the rule. Each change is saved at once, behind step-up.
+ * other recipient keeps the rule. Only the owner changes it (`mail.allowlist.manage`);
+ * each change is saved at once, behind step-up. Everyone else sees it read-only.
  */
 import { useId, useState } from 'react'
+import { hasCapability } from '@admin/access'
+import { useCurrentAdminUser } from '@admin/sessionContext'
 import { StepUpCancelledMessage, useStepUp } from '@admin/shared/StepUp'
 import ws from '@admin/shared/SettingsWorkspace/SettingsWorkspace.module.css'
 import { Button } from '@ui/components/Button'
@@ -18,6 +21,7 @@ import styles from '../EmailPage.module.css'
 
 export function RecipientAllowlist({ addresses, onChanged }: { addresses: string[]; onChanged: () => void }) {
   const { runStepUp } = useStepUp()
+  const canEdit = hasCapability(useCurrentAdminUser(), 'mail.allowlist.manage')
   const inputId = useId()
   const [draft, setDraft] = useState('')
   const [saving, setSaving] = useState(false)
@@ -63,33 +67,39 @@ export function RecipientAllowlist({ addresses, onChanged }: { addresses: string
               {addresses.map((address) => (
                 <li key={address}>
                   <span>{address}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    aria-label={`Remove ${address}`}
-                    disabled={saving}
-                    onClick={() => void save(addresses.filter((entry) => entry !== address), 'Address removed from the allowlist')}
-                  >
-                    <CloseIcon size={12} aria-hidden="true" />
-                  </Button>
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      aria-label={`Remove ${address}`}
+                      disabled={saving}
+                      onClick={() => void save(addresses.filter((entry) => entry !== address), 'Address removed from the allowlist')}
+                    >
+                      <CloseIcon size={12} aria-hidden="true" />
+                    </Button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-          <div className={styles.allowlistAdd}>
-            <Input
-              id={inputId}
-              type="email"
-              value={draft}
-              onChange={(event) => setDraft(event.currentTarget.value)}
-              placeholder="inbox@example.com"
-              autoComplete="off"
-            />
-            <Button type="submit" variant="secondary" size="md" disabled={candidate === '' || invalid || duplicate} busy={saving}>
-              Add
-            </Button>
-          </div>
+          {canEdit ? (
+            <div className={styles.allowlistAdd}>
+              <Input
+                id={inputId}
+                type="email"
+                value={draft}
+                onChange={(event) => setDraft(event.currentTarget.value)}
+                placeholder="inbox@example.com"
+                autoComplete="off"
+              />
+              <Button type="submit" variant="secondary" size="md" disabled={candidate === '' || invalid || duplicate} busy={saving}>
+                Add
+              </Button>
+            </div>
+          ) : (
+            <p>Only the site owner can change this list.</p>
+          )}
           {invalid && <span role="alert" className={styles.warning}>Enter one plain email address.</span>}
           {duplicate && <span role="status" className={styles.warning}>That address is already on the list.</span>}
         </div>

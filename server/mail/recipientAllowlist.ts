@@ -27,12 +27,11 @@ export async function listRecipientAllowlist(db: DbClient): Promise<string[]> {
   return rows.map((row) => row.address)
 }
 
-/** Replace the whole list. Entries must already be normalized and checked. */
+/** Replace the whole list. Entries must already be normalized, checked and unique (the admin handler does that). */
 export async function saveRecipientAllowlist(db: DbClient, addresses: readonly string[]): Promise<void> {
-  const unique = [...new Set(addresses)]
   await db.transaction(async (tx) => {
     await tx`delete from mail_recipient_allowlist`
-    for (const address of unique) await tx`insert into mail_recipient_allowlist (address) values (${address})`
+    for (const address of addresses) await tx`insert into mail_recipient_allowlist (address) values (${address})`
   })
 }
 

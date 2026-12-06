@@ -72,14 +72,13 @@ import {
   carryThroughConnector,
   MailNotConfiguredError,
   MailTemplateDisabledError,
-  MailTemplateInvalidError,
+  isTemplateInvalidError,
   MailVariableMissingError,
   readyToSend,
   type CarryOutcome,
   type SendDeps,
 } from './send'
 import type { MailRetry } from './smtpDriver'
-import { MailReplyToRefusedError } from './recipientAllowlist'
 
 /** How often an idle worker looks for due retries, expired email and a lifted pause. */
 const TICK_INTERVAL_MS = 15_000
@@ -118,7 +117,8 @@ export interface QueueTemplateMailInput {
   memberId?: string
   /** The sending plugin's install; its outcome is told to that install only. */
   installId?: string
-  replyTo?: string // a plugin's, for an allowlisted recipient only (recipientAllowlist.ts)
+  /** A plugin's Reply-To, for an allowlisted recipient only (`recipientAllowlist.ts`). */
+  replyTo?: string
 }
 
 /**
@@ -329,7 +329,7 @@ async function attemptQueuedMail(db: DbClient, mail: QueuedMail, deps: DrainDeps
       message: getErrorMessage(err, 'The email could not be prepared.'),
       retry: 'never',
       reason:
-        err instanceof MailTemplateInvalidError || err instanceof MailVariableMissingError || err instanceof MailReplyToRefusedError
+        isTemplateInvalidError(err) || err instanceof MailVariableMissingError
           ? 'template_invalid'
           : 'template_removed',
     }

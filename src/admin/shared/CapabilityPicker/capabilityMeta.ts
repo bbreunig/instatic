@@ -146,6 +146,10 @@ export const CAPABILITY_META: Record<CoreCapability, CapabilityMeta> = {
     label: 'Manage email',
     description: 'Open the Email workspace: add connectors, choose the sender, edit email templates, and read the delivery activity.',
   },
+  'mail.allowlist.manage': {
+    label: 'Manage the email recipient allowlist',
+    description: 'Owner account only. Choose the site’s own inboxes that plugin emails may send email and web addresses to.',
+  },
   'members.read': {
     label: 'View members',
     description: 'See the people who have an account on the published site, their tags and their activity.',
